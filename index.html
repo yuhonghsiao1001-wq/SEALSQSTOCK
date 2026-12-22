@@ -3,9 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SEALSQ (LAES) 股價與情報監控儀表板</title>
+  <title>SEALSQ (LAES) 即時股價與情報監控儀表板</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap');
@@ -28,7 +27,6 @@
     .drawer-open {
       transform: translateX(0);
     }
-    /* Custom scrollbar */
     ::-webkit-scrollbar {
       width: 6px;
     }
@@ -61,12 +59,12 @@
       </div>
     </div>
 
-    <div class="flex items-center gap-2">
-      <!-- 模擬即時報價開關 -->
-      <button id="toggleLiveBtn" onclick="toggleLiveSim()" class="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/25 transition">
-        <span id="liveDot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-        <span id="liveLabel">模擬即時跳動：開</span>
-      </button>
+    <div class="flex flex-wrap items-center gap-2">
+      <!-- 同步狀態標示 -->
+      <div class="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span>TradingView 真實報價同步中</span>
+      </div>
 
       <!-- 抽屜觸發按鈕 -->
       <button onclick="openDrawer('newsDrawer')" class="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium bg-gray-800 hover:bg-gray-700 text-gray-100 border border-gray-700 transition">
@@ -83,69 +81,52 @@
   <!-- 主內容區 -->
   <main class="flex-1 max-w-7xl w-full mx-auto p-4 md:p-6 grid grid-cols-1 lg:grid-cols-12 gap-5">
 
-    <!-- 左側主面板：報價與走勢圖 -->
+    <!-- 左側主面板：TradingView 真實即時報價與走勢圖 -->
     <div class="lg:col-span-8 flex flex-col gap-5">
 
-      <!-- 最新價格卡片 -->
-      <section class="glass rounded-2xl p-5 md:p-6">
-        <div class="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <p class="text-xs text-gray-400 uppercase tracking-wider mb-1">最新參考報價 (USD)</p>
-            <div class="flex items-baseline gap-3">
-              <span id="currentPrice" class="text-4xl md:text-5xl font-bold tracking-tight text-white">$4.82</span>
-              <span id="priceChange" class="text-sm md:text-base font-semibold px-2.5 py-1 rounded-md bg-emerald-500/15 text-emerald-400">
-                +0.34 (+7.59%)
-              </span>
-            </div>
-            <p class="text-xs text-gray-400 mt-2">
-              <i class="fa-regular fa-clock mr-1"></i>
-              更新時間：<span id="lastUpdated">2026-12-22 15:27 CST</span> · 盤後：<span class="text-emerald-400 font-medium">$4.89 (+1.45%)</span>
-            </p>
-          </div>
-
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 w-full sm:w-auto">
-            <div class="bg-gray-900/70 rounded-xl p-3 border border-gray-800">
-              <p class="text-[11px] text-gray-400">開盤價</p>
-              <p class="text-sm font-semibold mt-0.5">$4.52</p>
-            </div>
-            <div class="bg-gray-900/70 rounded-xl p-3 border border-gray-800">
-              <p class="text-[11px] text-gray-400">今日區間</p>
-              <p class="text-sm font-semibold mt-0.5">$4.45 - $4.96</p>
-            </div>
-            <div class="bg-gray-900/70 rounded-xl p-3 border border-gray-800">
-              <p class="text-[11px] text-gray-400">成交量</p>
-              <p class="text-sm font-semibold mt-0.5">14.2M</p>
-            </div>
-            <div class="bg-gray-900/70 rounded-xl p-3 border border-gray-800">
-              <p class="text-[11px] text-gray-400">52週高/低</p>
-              <p class="text-sm font-semibold mt-0.5">$11.00 / $0.29</p>
-            </div>
-          </div>
+      <!-- 最新真實價格卡片 (TradingView Symbol Info Widget) -->
+      <section class="glass rounded-2xl p-4 md:p-5 overflow-hidden">
+        <div class="flex items-center justify-between mb-2">
+          <p class="text-xs text-gray-400 uppercase tracking-wider">即時市場報價 (NASDAQ: LAES · USD)</p>
+          <a href="https://tw.stock.yahoo.com/quote/LAES" target="_blank" rel="noopener noreferrer"
+             class="text-xs text-cyan-400 hover:text-cyan-300 transition flex items-center gap-1">
+            <span>前往 Yahoo 股市</span>
+            <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
+          </a>
+        </div>
+        <div class="tradingview-widget-container w-full">
+          <div class="tradingview-widget-container__widget"></div>
+          <script type="text/javascript" src="https://s3.tradingview.com/external-embedding/embed-widget-symbol-info.js" async>
+          {
+            "symbol": "NASDAQ:LAES",
+            "width": "100%",
+            "locale": "zh_TW",
+            "colorTheme": "dark",
+            "isTransparent": true
+          }
+          </script>
         </div>
       </section>
 
-      <!-- 互動走勢圖卡片 -->
-      <section class="glass rounded-2xl p-5 md:p-6 flex-1 flex flex-col">
-        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+      <!-- 互動式真實走勢圖卡片 (TradingView Advanced Chart Widget) -->
+      <section class="glass rounded-2xl p-4 md:p-5 flex-1 flex flex-col min-h-[460px]">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
           <div>
-            <h2 class="text-base font-semibold">股價走勢圖</h2>
-            <p class="text-xs text-gray-400">互動式多週期歷史走勢（滑鼠懸停檢視明細）</p>
+            <h2 class="text-base font-semibold">即時 K 線與走勢圖</h2>
+            <p class="text-xs text-gray-400">數據與美股市場同步，可自行切換 1D / 1W / 1M / 1Y / 5Y 與技術指標</p>
           </div>
-          <div class="flex items-center gap-1 bg-gray-900/80 p-1 rounded-lg border border-gray-800" id="timeframeBtns">
-            <button onclick="switchTimeframe('1D', this)" class="tf-btn px-2.5 py-1 rounded text-xs font-medium text-gray-400 hover:text-white transition">1D</button>
-            <button onclick="switchTimeframe('1W', this)" class="tf-btn px-2.5 py-1 rounded text-xs font-medium text-gray-400 hover:text-white transition">1W</button>
-            <button onclick="switchTimeframe('1M', this)" class="tf-btn px-2.5 py-1 rounded text-xs font-medium bg-cyan-500/20 text-cyan-400 transition">1M</button>
-            <button onclick="switchTimeframe('1Y', this)" class="tf-btn px-2.5 py-1 rounded text-xs font-medium text-gray-400 hover:text-white transition">1Y</button>
-            <button onclick="switchTimeframe('5Y', this)" class="tf-btn px-2.5 py-1 rounded text-xs font-medium text-gray-400 hover:text-white transition">5Y</button>
-          </div>
+          <a href="https://www.tradingview.com/symbols/NASDAQ-LAES/" target="_blank" rel="noopener noreferrer"
+             class="text-xs bg-gray-800 hover:bg-gray-700 text-gray-200 px-2.5 py-1 rounded-lg border border-gray-700 transition">
+            全螢幕檢視 <i class="fa-solid fa-expand ml-1 text-[10px]"></i>
+          </a>
         </div>
-        <div class="relative flex-1 min-h-[280px] w-full">
-          <canvas id="priceChart"></canvas>
+        <div class="tradingview-widget-container flex-1 w-full rounded-xl overflow-hidden border border-gray-800/80" style="min-height: 400px;">
+          <div id="tradingview_laes" class="w-full h-full" style="min-height: 400px;"></div>
         </div>
       </section>
     </div>
 
-    <!-- 右側面板：短訊式最新消息 -->
+    <!-- 右側面板：短訊式最新消息（含媒體原文連結） -->
     <aside class="lg:col-span-4 flex flex-col gap-5">
       <section class="glass rounded-2xl p-5 flex-1 flex flex-col">
         <div class="flex items-center justify-between mb-4">
@@ -153,10 +134,10 @@
             <span class="w-2 h-2 rounded-full bg-cyan-400 animate-ping"></span>
             <h2 class="text-base font-semibold">最新消息快訊</h2>
           </div>
-          <span class="text-[11px] text-gray-400 bg-gray-800/80 px-2 py-0.5 rounded-full">短訊即時流</span>
+          <span class="text-[11px] text-gray-400 bg-gray-800/80 px-2 py-0.5 rounded-full">附原文連結</span>
         </div>
 
-        <div class="flex-1 space-y-3 overflow-y-auto pr-1 max-h-[520px]" id="smsFeed">
+        <div class="flex-1 space-y-3 overflow-y-auto pr-1 max-h-[580px]" id="smsFeed">
           <!-- 由 JS 動態填入 -->
         </div>
 
@@ -171,7 +152,7 @@
   </main>
 
   <!-- 遮罩層 -->
-  <div id="overlay" onclick="closeAllDrawers()" class="fixed inset-0 bg-black/60 backdrop-blur-xs z-40 hidden transition-opacity"></div>
+  <div id="overlay" onclick="closeAllDrawers()" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 hidden transition-opacity"></div>
 
   <!-- 側邊抽屜 1：近五年新聞庫 -->
   <aside id="newsDrawer" class="drawer drawer-closed fixed top-0 right-0 h-full w-full max-w-xl bg-gray-950 border-l border-gray-800 z-50 flex flex-col shadow-2xl">
@@ -181,7 +162,7 @@
           <i class="fa-regular fa-newspaper text-cyan-400"></i>
           近五年新聞庫 (2022–2026)
         </h2>
-        <p class="text-xs text-gray-400 mt-0.5">已為您自動歸類為四大核心維度，附真實英文原文連結</p>
+        <p class="text-xs text-gray-400 mt-0.5">已自動歸類四大核心維度，每則皆可點擊前往中英文媒體網頁</p>
       </div>
       <button onclick="closeAllDrawers()" class="w-8 h-8 rounded-lg bg-gray-900 hover:bg-gray-800 text-gray-400 hover:text-white flex items-center justify-center transition">
         <i class="fa-solid fa-xmark"></i>
@@ -230,170 +211,70 @@
     </div>
   </aside>
 
+  <!-- TradingView 圖表腳本 -->
+  <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
   <script>
-    // ============== 模擬即時報價 ==============
-    let currentPrice = 4.82;
-    const baseClose = 4.48;
-    let liveSim = true;
-
-    function updatePriceUI() {
-      const diff = currentPrice - baseClose;
-      const pct = (diff / baseClose) * 100;
-      const isUp = diff >= 0;
-
-      document.getElementById('currentPrice').textContent = `$${currentPrice.toFixed(2)}`;
-      const changeEl = document.getElementById('priceChange');
-      changeEl.textContent = `${isUp ? '+' : ''}${diff.toFixed(2)} (${isUp ? '+' : ''}${pct.toFixed(2)}%)`;
-      changeEl.className = `text-sm md:text-base font-semibold px-2.5 py-1 rounded-md ${
-        isUp ? 'bg-emerald-500/15 text-emerald-400' : 'bg-rose-500/15 text-rose-400'
-      }`;
-
-      const now = new Date();
-      document.getElementById('lastUpdated').textContent =
-        `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')} ` +
-        `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')} CST`;
-    }
-
-    setInterval(() => {
-      if (!liveSim) return;
-      const step = (Math.random() - 0.48) * 0.08;
-      currentPrice = Math.max(0.5, currentPrice + step);
-      updatePriceUI();
-    }, 3000);
-
-    function toggleLiveSim() {
-      liveSim = !liveSim;
-      const btn = document.getElementById('toggleLiveBtn');
-      const dot = document.getElementById('liveDot');
-      const label = document.getElementById('liveLabel');
-      if (liveSim) {
-        btn.className = 'flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/25 transition';
-        dot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
-        label.textContent = '模擬即時跳動：開';
-      } else {
-        btn.className = 'flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium bg-gray-800 text-gray-400 border border-gray-700 hover:bg-gray-700 transition';
-        dot.className = 'w-2 h-2 rounded-full bg-gray-500';
-        label.textContent = '模擬即時跳動：關';
+    // ============== 初始化 TradingView 即時走勢圖 ==============
+    function initTradingViewChart() {
+      if (typeof TradingView === 'undefined') {
+        console.warn('TradingView 腳本載入失敗，請檢查網路或廣告攔截器。');
+        return;
       }
-    }
-
-    // ============== 互動式走勢圖 ==============
-    const chartDataMap = {
-      '1D': {
-        labels: ['09:30', '10:30', '11:30', '12:30', '13:30', '14:30', '15:30', '16:00'],
-        data: [4.52, 4.60, 4.55, 4.68, 4.79, 4.74, 4.88, 4.82]
-      },
-      '1W': {
-        labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
-        data: [4.10, 4.28, 4.41, 4.48, 4.82]
-      },
-      '1M': {
-        labels: ['11/22', '11/28', '12/04', '12/10', '12/15', '12/18', '12/22'],
-        data: [3.42, 3.85, 3.60, 4.12, 4.35, 4.48, 4.82]
-      },
-      '1Y': {
-        labels: ['Jan', 'Feb', 'Apr', 'Jun', 'Aug', 'Oct', 'Dec'],
-        data: [1.15, 1.85, 2.40, 3.10, 2.95, 3.80, 4.82]
-      },
-      '5Y': {
-        labels: ['2022', '2023', '2024', '2025', '2026'],
-        data: [4.50, 1.80, 0.45, 2.90, 4.82]
-      }
-    };
-
-    const ctx = document.getElementById('priceChart').getContext('2d');
-    const gradient = ctx.createLinearGradient(0, 0, 0, 320);
-    gradient.addColorStop(0, 'rgba(6, 182, 212, 0.35)');
-    gradient.addColorStop(1, 'rgba(6, 182, 212, 0.0)');
-
-    let priceChart = new Chart(ctx, {
-      type: 'line',
-      data: {
-        labels: chartDataMap['1M'].labels,
-        datasets: [{
-          label: 'LAES 股價 (USD)',
-          data: chartDataMap['1M'].data,
-          borderColor: '#06b6d4',
-          backgroundColor: gradient,
-          borderWidth: 2.5,
-          fill: true,
-          tension: 0.35,
-          pointRadius: 3,
-          pointHoverRadius: 6,
-          pointBackgroundColor: '#06b6d4'
-        }]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        interaction: { mode: 'index', intersect: false },
-        plugins: {
-          legend: { display: false },
-          tooltip: {
-            backgroundColor: '#111827',
-            borderColor: '#374151',
-            borderWidth: 1,
-            titleColor: '#9ca3af',
-            bodyColor: '#f9fafb',
-            padding: 10,
-            callbacks: {
-              label: (ctx) => ` $${ctx.parsed.y.toFixed(2)}`
-            }
-          }
-        },
-        scales: {
-          x: {
-            grid: { color: 'rgba(255,255,255,0.04)' },
-            ticks: { color: '#9ca3af', font: { size: 11 } }
-          },
-          y: {
-            grid: { color: 'rgba(255,255,255,0.05)' },
-            ticks: {
-              color: '#9ca3af',
-              font: { size: 11 },
-              callback: (v) => `$${v.toFixed(2)}`
-            }
-          }
-        }
-      }
-    });
-
-    function switchTimeframe(tf, btnEl) {
-      document.querySelectorAll('.tf-btn').forEach(b => {
-        b.className = 'tf-btn px-2.5 py-1 rounded text-xs font-medium text-gray-400 hover:text-white transition';
+      new TradingView.widget({
+        autosize: true,
+        symbol: "NASDAQ:LAES",
+        interval: "D",
+        timezone: "Asia/Taipei",
+        theme: "dark",
+        style: "1",
+        locale: "zh_TW",
+        toolbar_bg: "#0b0f19",
+        enable_publishing: false,
+        hide_top_toolbar: false,
+        hide_legend: false,
+        save_image: false,
+        container_id: "tradingview_laes",
+        backgroundColor: "#0b0f19",
+        gridColor: "rgba(255, 255, 255, 0.05)"
       });
-      btnEl.className = 'tf-btn px-2.5 py-1 rounded text-xs font-medium bg-cyan-500/20 text-cyan-400 transition';
-      priceChart.data.labels = chartDataMap[tf].labels;
-      priceChart.data.datasets[0].data = chartDataMap[tf].data;
-      priceChart.update();
     }
 
-    // ============== 短訊快訊資料 ==============
+    // ============== 短訊快訊資料（附中英文媒體連結） ==============
     const smsMessages = [
       {
-        time: '剛剛 · 2026-12-18',
+        time: '2026-12-18',
         tag: 'CEO 股東信',
-        text: 'SEALSQ 提交 SEC Form 6-K：發布 2026 年底 CEO 致股東信，回顧後量子晶片量產進度並展望 2027 年美國與歐洲產能擴張。'
+        text: 'SEALSQ 提交 SEC Form 6-K：發布 2026 年底 CEO 致股東信，回顧後量子晶片量產進度並展望 2027 年美國與歐洲產能擴張。',
+        source: 'StockTitan (EN)',
+        url: 'https://www.stocktitan.net/news/LAES/'
       },
       {
         time: '2026-12',
         tag: '美國布局',
-        text: '美國子公司正式遷往德州達拉斯（Dallas），強化與北美半導體及國防供應鏈的合作緊密度。'
+        text: '美國子公司正式遷往德州達拉斯（Dallas），強化與北美半導體及國防供應鏈的合作緊密度。',
+        source: 'SEALSQ 官網 (EN)',
+        url: 'https://www.sealsq.com/investors/news-releases'
       },
       {
         time: '2026-11',
         tag: '資本運作',
-        text: '完成 1.5 億美元註冊直接發行增資，資金將全數投入後量子安全晶片 (PQC) 研發與全球併購布局。'
+        text: '完成 1.5 億美元註冊直接發行增資，資金將全數投入後量子安全晶片 (PQC) 研發與全球併購布局。',
+        source: 'Nasdaq News (EN)',
+        url: 'https://www.nasdaq.com/market-activity/stocks/laes/news-headlines'
       },
       {
         time: '2026-10',
         tag: '策略合作',
-        text: '與德州儀器 (Texas Instruments) 簽署長期合作協議，共同推進下一代抗量子安全微控制器生態系。'
+        text: '與德州儀器 (Texas Instruments) 簽署長期合作協議，共同推進下一代抗量子安全微控制器生態系。',
+        source: 'Yahoo 股市新聞 (中)',
+        url: 'https://tw.stock.yahoo.com/quote/LAES/news'
       },
       {
         time: '2026-09',
         tag: '雙重掛牌',
-        text: '正式於泛歐交易所 (Euronext Growth Paris) 完成雙重掛牌，擴大歐洲機構投資人流動性。'
+        text: '正式於泛歐交易所 (Euronext Growth Paris) 完成雙重掛牌，擴大歐洲機構投資人流動性。',
+        source: 'Euronext (EN)',
+        url: 'https://live.euronext.com/'
       }
     ];
 
@@ -405,12 +286,19 @@
             <span class="text-[11px] font-semibold text-cyan-400 bg-cyan-500/10 px-2 py-0.5 rounded">${m.tag}</span>
             <span class="text-[11px] text-gray-500">${m.time}</span>
           </div>
-          <p class="text-xs md:text-sm text-gray-200 leading-relaxed">${m.text}</p>
+          <p class="text-xs md:text-sm text-gray-200 leading-relaxed mb-2.5">${m.text}</p>
+          <div class="flex justify-end">
+            <a href="${m.url}" target="_blank" rel="noopener noreferrer"
+               class="inline-flex items-center gap-1.5 text-[11px] font-medium text-cyan-400 hover:text-cyan-300 bg-cyan-500/10 hover:bg-cyan-500/20 px-2.5 py-1 rounded-md transition">
+              <span>前往 ${m.source}</span>
+              <i class="fa-solid fa-arrow-up-right-from-square text-[9px]"></i>
+            </a>
+          </div>
         </div>
       `).join('');
     }
 
-    // ============== 近五年新聞庫（真實英文官方與權威財經連結） ==============
+    // ============== 近五年新聞庫（中英文媒體與官方連結） ==============
     const archiveNews = [
       {
         date: '2026-12-18',
@@ -445,8 +333,8 @@
         catLabel: '策略合作與併購',
         title: 'SEALSQ Signs Long-Term Strategic Agreement with Texas Instruments',
         summary: '與德州儀器簽署長期合作協議，整合 SEALSQ 安全元件與抗量子韌體至工業及車用平台。',
-        source: 'SEALSQ IR',
-        url: 'https://www.sealsq.com/investors/news-releases'
+        source: 'Yahoo 奇摩股市 (中文)',
+        url: 'https://tw.stock.yahoo.com/quote/LAES/news'
       },
       {
         date: '2026-09-14',
@@ -491,4 +379,135 @@
       finance: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
       tech: 'bg-purple-500/15 text-purple-300 border-purple-500/30',
       partner: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
-      market: 'bg
+      market: 'bg-blue-500/15 text-blue-300 border-blue-500/30'
+    };
+
+    function setNewsCategory(cat, btnEl) {
+      activeCat = cat;
+      document.querySelectorAll('.cat-btn').forEach(b => {
+        b.className = 'cat-btn text-xs px-2.5 py-1 rounded-full bg-gray-800 text-gray-300 border border-gray-700 hover:border-gray-500';
+      });
+      btnEl.className = 'cat-btn text-xs px-2.5 py-1 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 font-medium';
+      renderArchiveNews();
+    }
+
+    function renderArchiveNews() {
+      const keyword = (document.getElementById('newsSearch').value || '').trim().toLowerCase();
+      const filtered = archiveNews.filter(n => {
+        const matchCat = activeCat === 'ALL' || n.cat === activeCat;
+        const matchText = !keyword ||
+          n.title.toLowerCase().includes(keyword) ||
+          n.summary.toLowerCase().includes(keyword) ||
+          n.source.toLowerCase().includes(keyword);
+        return matchCat && matchText;
+      });
+
+      const listEl = document.getElementById('archiveNewsList');
+      if (filtered.length === 0) {
+        listEl.innerHTML = `<div class="text-center text-gray-500 py-10 text-sm">找不到符合條件的新聞。</div>`;
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(n => `
+        <article class="bg-gray-900/70 border border-gray-800 rounded-xl p-4 hover:border-cyan-500/40 transition">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <span class="text-[11px] font-medium px-2 py-0.5 rounded-full border ${catColors[n.cat] || 'bg-gray-800 text-gray-300'}">
+              ${n.catLabel}
+            </span>
+            <span class="text-[11px] text-gray-500">${n.date}</span>
+          </div>
+          <h3 class="text-sm font-semibold text-gray-100 leading-snug mb-1.5">${n.title}</h3>
+          <p class="text-xs text-gray-400 leading-relaxed mb-3">${n.summary}</p>
+          <div class="flex items-center justify-between pt-2 border-t border-gray-800/80">
+            <span class="text-[11px] text-gray-500">來源：${n.source}</span>
+            <a href="${n.url}" target="_blank" rel="noopener noreferrer"
+               class="inline-flex items-center gap-1.5 text-xs font-medium text-cyan-400 hover:text-cyan-300 transition">
+              <span>閱讀原文</span>
+              <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
+            </a>
+          </div>
+        </article>
+      `).join('');
+    }
+
+    // ============== 近期財報與公司公告 ==============
+    const earningsData = [
+      {
+        period: '2026 年終股東信 (Form 6-K)',
+        date: '2026-12-18',
+        badge: '最新公告',
+        summary: '更新 2026 全年業務進展，強調後量子晶片 (PQC) 商業化進度與德州達拉斯總部擴建計畫。',
+        source: 'SEC / StockTitan',
+        url: 'https://www.stocktitan.net/news/LAES/'
+      },
+      {
+        period: 'SEALSQ 官方財報與投資人簡報',
+        date: '持續更新',
+        badge: '官方 IR',
+        summary: '包含歷年 20-F 年報、6-K 重大訊息、新聞稿與法說會簡報 PDF 下載。',
+        source: 'SEALSQ Investor Relations',
+        url: 'https://www.sealsq.com/investors'
+      },
+      {
+        period: 'LAES 財報數據與獲利追蹤 (中文)',
+        date: '即時同步',
+        badge: '財務指標',
+        summary: '查看每季營收、每股盈餘 (EPS)、本益比與華爾街分析師評級。',
+        source: 'Yahoo 奇摩股市',
+        url: 'https://tw.stock.yahoo.com/quote/LAES/financials'
+      }
+    ];
+
+    function renderEarnings() {
+      const container = document.getElementById('earningsList');
+      container.innerHTML = earningsData.map(e => `
+        <div class="bg-gray-900/70 border border-gray-800 rounded-xl p-4 hover:border-amber-500/40 transition">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-[11px] font-semibold px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">${e.badge}</span>
+            <span class="text-[11px] text-gray-500">${e.date}</span>
+          </div>
+          <h3 class="text-sm font-semibold text-white mb-1.5">${e.period}</h3>
+          <p class="text-xs text-gray-400 leading-relaxed mb-3">${e.summary}</p>
+          <a href="${e.url}" target="_blank" rel="noopener noreferrer"
+             class="inline-flex items-center gap-1.5 text-xs font-medium text-amber-400 hover:text-amber-300 transition">
+            <span>前往 ${e.source}</span>
+            <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
+          </a>
+        </div>
+      `).join('');
+    }
+
+    // ============== 側邊抽屜控制 ==============
+    function openDrawer(drawerId) {
+      closeAllDrawers();
+      document.getElementById('overlay').classList.remove('hidden');
+      const drawer = document.getElementById(drawerId);
+      if (drawer) {
+        drawer.classList.remove('drawer-closed');
+        drawer.classList.add('drawer-open');
+      }
+    }
+
+    function closeAllDrawers() {
+      document.getElementById('overlay').classList.add('hidden');
+      document.querySelectorAll('.drawer').forEach(d => {
+        d.classList.remove('drawer-open');
+        d.classList.add('drawer-closed');
+      });
+    }
+
+    // 支援 ESC 鍵關閉抽屜
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeAllDrawers();
+    });
+
+    // ============== 初始化頁面 ==============
+    window.addEventListener('DOMContentLoaded', () => {
+      renderSmsFeed();
+      renderArchiveNews();
+      renderEarnings();
+      initTradingViewChart();
+    });
+  </script>
+</body>
+</html>
