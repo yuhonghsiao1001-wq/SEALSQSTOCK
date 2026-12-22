@@ -1,0 +1,872 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SEALSQ (LAES) 監控中心 | 股價與情報儀表板</title>
+    <!-- 載入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 載入 Chart.js 繪製互動式股價走勢圖 -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- 載入 Google Fonts: Inter & JetBrains Mono (適合金融數據顯示) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- 載入 Phosphor Icons -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        terminal: {
+                            bg: '#0b1120',
+                            card: 'rgba(15, 23, 42, 0.72)',
+                            border: 'rgba(56, 189, 248, 0.16)',
+                            accent: '#06b6d4',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* 深色金融終端背景與微妙網格 */
+        body {
+            background-color: #0b1120;
+            background-image: 
+                radial-gradient(circle at 15% 15%, rgba(6, 182, 212, 0.08) 0%, transparent 40%),
+                radial-gradient(circle at 85% 80%, rgba(16, 185, 129, 0.06) 0%, transparent 40%),
+                linear-gradient(rgba(255, 255, 255, 0.015) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255, 255, 255, 0.015) 1px, transparent 1px);
+            background-size: 100% 100%, 100% 100%, 40px 40px, 40px 40px;
+            color: #e2e8f0;
+        }
+
+        /* 玻璃擬態卡片 */
+        .glass-card {
+            background: rgba(15, 23, 42, 0.68);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(148, 163, 184, 0.14);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+        }
+
+        /* 抽屜滑出動畫 */
+        .drawer-panel {
+            transition: transform 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+            transform: translateX(100%);
+        }
+        .drawer-panel.open {
+            transform: translateX(0);
+        }
+
+        /* 遮罩淡入動畫 */
+        .drawer-backdrop {
+            transition: opacity 0.28s ease;
+            opacity: 0;
+            pointer-events: none;
+        }
+        .drawer-backdrop.open {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        /* 自訂捲軸樣式 */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.4);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(71, 85, 105, 0.6);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(6, 182, 212, 0.6);
+        }
+
+        /* 價格跳動閃爍動畫 */
+        @keyframes flashGreen {
+            0% { color: #34d399; text-shadow: 0 0 12px rgba(52, 211, 153, 0.6); }
+            100% { color: #f8fafc; text-shadow: none; }
+        }
+        @keyframes flashRed {
+            0% { color: #fb7185; text-shadow: 0 0 12px rgba(251, 113, 133, 0.6); }
+            100% { color: #f8fafc; text-shadow: none; }
+        }
+        .flash-up { animation: flashGreen 0.8s ease-out; }
+        .flash-down { animation: flashRed 0.8s ease-out; }
+    </style>
+</head>
+<body class="min-h-screen font-sans antialiased selection:bg-cyan-500/30 selection:text-cyan-200 overflow-x-hidden">
+
+    <!-- 頂部導覽列 -->
+    <header class="sticky top-0 z-30 glass-card border-b border-slate-800/80 border-t-0 border-x-0 rounded-none">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+            <!-- 品牌與狀態燈號 -->
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center shadow-lg shadow-cyan-500/20 shrink-0">
+                    <i class="ph-bold ph-shield-check text-white text-xl"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                        <h1 class="text-base sm:text-lg font-bold tracking-tight text-white truncate">SEALSQ <span class="text-cyan-400 font-mono text-sm sm:text-base">(LAES)</span> 監控中心</h1>
+                        <span class="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                            <span id="status-dot" class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                            <span id="status-text">基準資料就緒</span>
+                        </span>
+                    </div>
+                    <p class="text-[11px] text-slate-400 truncate hidden sm:block">NASDAQ 後量子密碼與半導體安全監控終端 • 基準日：2026年12月21日</p>
+                </div>
+            </div>
+
+            <!-- 兩個右側抽屜觸發按鈕 -->
+            <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+                <button onclick="openDrawer('newsDrawer')" class="group flex items-center gap-2 px-3 py-2 sm:px-4 rounded-xl bg-slate-800/80 hover:bg-cyan-500/15 border border-slate-700 hover:border-cyan-500/50 text-slate-200 hover:text-cyan-300 text-xs sm:text-sm font-medium transition-all duration-200 shadow-sm cursor-pointer">
+                    <i class="ph-bold ph-newspaper text-cyan-400 text-base"></i>
+                    <span>近五年新聞庫</span>
+                    <span class="hidden md:inline-block px-1.5 py-0.5 text-[10px] font-mono bg-slate-900/90 text-cyan-400 rounded-md border border-slate-700">12</span>
+                </button>
+                <button onclick="openDrawer('earningsDrawer')" class="group flex items-center gap-2 px-3 py-2 sm:px-4 rounded-xl bg-gradient-to-r from-cyan-600/90 to-blue-600/90 hover:from-cyan-500 hover:to-blue-500 border border-cyan-400/30 text-white text-xs sm:text-sm font-medium transition-all duration-200 shadow-lg shadow-cyan-900/40 cursor-pointer">
+                    <i class="ph-bold ph-chart-bar text-base"></i>
+                    <span>財報與公司公告</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主儀表板內容區 -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <!-- 第一列：最新價格主卡片 + 關鍵指標 -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <!-- 最新價格核心卡 (佔 5 欄) -->
+            <div class="lg:col-span-5 glass-card rounded-2xl p-5 sm:p-6 flex flex-col justify-between relative overflow-hidden">
+                <div class="absolute -right-12 -top-12 w-40 h-40 bg-cyan-500/10 rounded-full blur-2xl pointer-events-none"></div>
+                
+                <div class="flex items-start justify-between gap-2 mb-4">
+                    <div>
+                        <div class="flex items-center gap-2 text-xs text-slate-400 mb-1">
+                            <span class="font-mono uppercase tracking-wider text-cyan-400 font-semibold">NASDAQ: LAES</span>
+                            <span>•</span>
+                            <span>即時基準報價</span>
+                        </div>
+                        <div class="flex items-baseline gap-3">
+                            <span id="live-price" class="text-4xl sm:text-5xl font-mono font-bold text-white tracking-tight">$2.95</span>
+                            <span class="text-sm font-mono text-slate-400">USD</span>
+                        </div>
+                    </div>
+
+                    <!-- 模擬即時跳動開關 -->
+                    <label class="flex flex-col items-end gap-1.5 cursor-pointer select-none shrink-0">
+                        <span class="text-[11px] font-medium text-slate-400">模擬即時跳動</span>
+                        <div class="relative inline-flex items-center">
+                            <input type="checkbox" id="liveSimToggle" class="sr-only peer">
+                            <div class="w-11 h-6 bg-slate-700/80 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-slate-200 after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-cyan-500 border border-slate-600 peer-checked:border-cyan-400"></div>
+                        </div>
+                    </label>
+                </div>
+
+                <!-- 漲跌幅與盤後數據 -->
+                <div class="space-y-3 pt-2 border-t border-slate-800/80">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="text-xs text-slate-400">常規收盤變動 (2026/12/21)</span>
+                        <span id="daily-change" class="inline-flex items-center gap-1 font-mono text-sm font-semibold px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-400 border border-rose-500/25">
+                            <i class="ph-bold ph-trend-down"></i>
+                            -$0.31 (-9.51%)
+                        </span>
+                    </div>
+                    <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-900/60 px-3 py-2.5 rounded-xl border border-slate-800/80">
+                        <div class="flex items-center gap-2 text-xs text-slate-300">
+                            <i class="ph-bold ph-moon-stars text-cyan-400"></i>
+                            <span>盤後交易 (After-Hours)</span>
+                        </div>
+                        <div class="flex items-center gap-2 font-mono text-sm">
+                            <span id="after-hours-price" class="font-bold text-white">$3.02</span>
+                            <span id="after-hours-change" class="text-emerald-400 font-medium">+2.35%</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 關鍵財務與市場指標網格 (佔 7 欄) -->
+            <div class="lg:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <!-- 市值 -->
+                <div class="glass-card rounded-2xl p-5 flex flex-col justify-between hover:border-cyan-500/30 transition-colors">
+                    <div class="flex items-center justify-between text-slate-400 text-xs mb-3">
+                        <span>公司總市值 (Market Cap)</span>
+                        <i class="ph-duotone ph-buildings text-cyan-400 text-lg"></i>
+                    </div>
+                    <div>
+                        <div class="text-2xl sm:text-3xl font-mono font-bold text-white">$686.87M</div>
+                        <p class="text-[11px] text-slate-400 mt-1.5">基準日：2026年12月21日收盤</p>
+                    </div>
+                </div>
+
+                <!-- 52週最高/最低 -->
+                <div class="glass-card rounded-2xl p-5 flex flex-col justify-between hover:border-cyan-500/30 transition-colors">
+                    <div class="flex items-center justify-between text-slate-400 text-xs mb-3">
+                        <span>52週區間 (Low / High)</span>
+                        <i class="ph-duotone ph-arrows-out-line-horizontal text-amber-400 text-lg"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-baseline justify-between font-mono text-lg font-bold text-white mb-2">
+                            <span class="text-rose-400">$0.88</span>
+                            <span class="text-slate-600 text-xs">—</span>
+                            <span class="text-emerald-400">$5.48</span>
+                        </div>
+                        <!-- 進度條顯示目前股價位於 52 週的位置 -->
+                        <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden relative">
+                            <div class="h-full bg-gradient-to-r from-rose-500 via-amber-400 to-emerald-400 rounded-full" style="width: 100%; opacity: 0.35;"></div>
+                            <div id="range-marker" class="absolute top-0 bottom-0 w-1.5 bg-cyan-400 rounded-full shadow-[0_0_8px_#06b6d4]" style="left: 45%;"></div>
+                        </div>
+                        <p class="text-[11px] text-slate-400 mt-1.5 text-right font-mono">現價位於區間 45%</p>
+                    </div>
+                </div>
+
+                <!-- 分析師共識目標價 -->
+                <div class="glass-card rounded-2xl p-5 flex flex-col justify-between hover:border-emerald-500/30 transition-colors">
+                    <div class="flex items-center justify-between text-slate-400 text-xs mb-3">
+                        <span>分析師共識目標價</span>
+                        <i class="ph-duotone ph-target text-emerald-400 text-lg"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-baseline gap-2">
+                            <span class="text-2xl sm:text-3xl font-mono font-bold text-emerald-400">$6.38</span>
+                        </div>
+                        <div class="inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[11px] font-mono">
+                            <i class="ph-bold ph-arrow-up-right"></i>
+                            <span>潛在空間 +116.3%</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 第二列：互動式股價走勢圖 (左側 8 欄) + 最新短訊快訊 (右側 4 欄) -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <!-- 互動式股價走勢圖 -->
+            <div class="lg:col-span-8 glass-card rounded-2xl p-5 sm:p-6 flex flex-col">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
+                    <div>
+                        <h2 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+                            <i class="ph-duotone ph-chart-line-up text-cyan-400 text-xl"></i>
+                            互動式股價走勢圖
+                        </h2>
+                        <p id="chart-period-summary" class="text-xs text-slate-400 mt-0.5 font-mono">1個月走勢 • 區間漲跌：+12.6%</p>
+                    </div>
+                    
+                    <!-- 時間範圍切換按鈕 -->
+                    <div class="flex items-center gap-1 bg-slate-900/80 p-1 rounded-xl border border-slate-800 overflow-x-auto" id="timeframe-buttons">
+                        <button data-range="1W" class="range-btn px-3 py-1.5 rounded-lg text-xs font-medium transition-all text-slate-400 hover:text-white cursor-pointer">1週</button>
+                        <button data-range="1M" class="range-btn px-3 py-1.5 rounded-lg text-xs font-medium transition-all bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 cursor-pointer">1個月</button>
+                        <button data-range="6M" class="range-btn px-3 py-1.5 rounded-lg text-xs font-medium transition-all text-slate-400 hover:text-white cursor-pointer">6個月</button>
+                        <button data-range="1Y" class="range-btn px-3 py-1.5 rounded-lg text-xs font-medium transition-all text-slate-400 hover:text-white cursor-pointer">1年</button>
+                        <button data-range="3Y" class="range-btn px-3 py-1.5 rounded-lg text-xs font-medium transition-all text-slate-400 hover:text-white cursor-pointer">3年</button>
+                    </div>
+                </div>
+
+                <!-- Chart.js 容器 -->
+                <div class="relative w-full flex-1 min-h-[280px] sm:min-h-[340px]">
+                    <canvas id="priceChart"></canvas>
+                </div>
+            </div>
+
+            <!-- 最新消息快訊 (短訊 Ticker / 電報時間軸) -->
+            <div class="lg:col-span-4 glass-card rounded-2xl p-5 flex flex-col">
+                <div class="flex items-center justify-between mb-4">
+                    <h2 class="text-base font-bold text-white flex items-center gap-2">
+                        <i class="ph-duotone ph-broadcast text-emerald-400 text-xl"></i>
+                        最新情報快訊
+                    </h2>
+                    <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span>
+                        LIVE FEED
+                    </span>
+                </div>
+
+                <!-- 短訊流列表 -->
+                <div class="space-y-3 overflow-y-auto max-h-[340px] pr-1">
+                    <!-- 短訊 1 -->
+                    <div class="group bg-slate-900/70 hover:bg-slate-800/80 border border-slate-800 hover:border-cyan-500/40 rounded-xl p-3.5 transition-all">
+                        <div class="flex items-center justify-between mb-1.5">
+                            <span class="text-[11px] font-mono text-cyan-400 bg-cyan-500/10 px-2 py-0.5 rounded-md border border-cyan-500/20">2026/12/21</span>
+                            <span class="text-[10px] text-amber-400 font-medium">融資動態</span>
+                        </div>
+                        <p class="text-sm text-slate-200 leading-relaxed">SEALSQ 完成 1.5 億美元增資發行，股價波動後盤後反彈至 $3.02 (+2.35%)。</p>
+                    </div>
+
+                    <!-- 短訊 2 -->
+                    <div class="group bg-slate-900/70 hover:bg-slate-800/80 border border-slate-800 hover:border-rose-500/40 rounded-xl p-3.5 transition-all">
+                        <div class="flex items-center justify-between mb-1.5">
+                            <span class="text-[11px] font-mono text-rose-400 bg-rose-500/10 px-2 py-0.5 rounded-md border border-rose-500/20">2026/12/16</span>
+                            <span class="text-[10px] text-rose-400 font-medium">股價異動</span>
+                        </div>
+                        <p class="text-sm text-slate-200 leading-relaxed">宣布以每股 $3.00 進行 1.5 億美元股票發行，引發短線稀釋預期與賣壓。</p>
+                    </div>
+
+                    <!-- 短訊 3 -->
+                    <div class="group bg-slate-900/70 hover:bg-slate-800/80 border border-slate-800 hover:border-emerald-500/40 rounded-xl p-3.5 transition-all">
+                        <div class="flex items-center justify-between mb-1.5">
+                            <span class="text-[11px] font-mono text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-md border border-emerald-500/20">2026/11</span>
+                            <span class="text-[10px] text-emerald-400 font-medium">戰略合作</span>
+                        </div>
+                        <p class="text-sm text-slate-200 leading-relaxed">與德州儀器 (Texas Instruments) 簽署長期採購、授權與開發協議，深化安全晶片生態系。</p>
+                    </div>
+
+                    <!-- 短訊 4 -->
+                    <div class="group bg-slate-900/70 hover:bg-slate-800/80 border border-slate-800 hover:border-cyan-500/40 rounded-xl p-3.5 transition-all">
+                        <div class="flex items-center justify-between mb-1.5">
+                            <span class="text-[11px] font-mono text-purple-400 bg-purple-500/10 px-2 py-0.5 rounded-md border border-purple-500/20">2026/10/28</span>
+                            <span class="text-[10px] text-purple-400 font-medium">技術論壇</span>
+                        </div>
+                        <p class="text-sm text-slate-200 leading-relaxed">於紐約 Q+AI 3.0 活動強調「量子主權與韌性」，展示後量子密碼 (PQC) 部署藍圖。</p>
+                    </div>
+                </div>
+
+                <button onclick="openDrawer('newsDrawer')" class="mt-4 w-full py-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-700/90 border border-slate-700 text-xs font-medium text-cyan-400 flex items-center justify-center gap-1.5 transition-colors cursor-pointer">
+                    <span>查看完整近五年新聞庫</span>
+                    <i class="ph-bold ph-arrow-right"></i>
+                </button>
+            </div>
+        </section>
+
+        <!-- 頁尾免責聲明 -->
+        <footer class="pt-4 pb-8 text-center text-xs text-slate-500">
+            <p>SEALSQ (NASDAQ: LAES) 監控中心 • 資料基準日為 2026年12月21日。本儀表板僅供資訊監控與研究參考，不構成投資建議。</p>
+        </footer>
+    </main>
+
+    <!-- 半透明背景遮罩 (點擊關閉抽屜) -->
+    <div id="drawerBackdrop" onclick="closeAllDrawers()" class="drawer-backdrop fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-40"></div>
+
+    <!-- 側邊滑出式小抽屜 1：近五年新聞庫 (2022–2026) -->
+    <aside id="newsDrawer" class="drawer-panel fixed top-0 right-0 h-full w-full max-w-xl bg-[#0f172a]/95 backdrop-blur-xl border-l border-slate-700/80 z-50 flex flex-col shadow-2xl">
+        <!-- 抽屜標題列 -->
+        <div class="p-5 border-b border-slate-800 flex items-center justify-between gap-3 shrink-0">
+            <div>
+                <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                    <i class="ph-duotone ph-newspaper text-cyan-400 text-xl"></i>
+                    近五年新聞庫 (2022–2026)
+                </h3>
+                <p class="text-xs text-slate-400 mt-0.5">四大智能分類標籤，快速掌握公司發展脈絡</p>
+            </div>
+            <button onclick="closeAllDrawers()" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer" aria-label="關閉新聞庫">
+                <i class="ph-bold ph-x text-lg"></i>
+            </button>
+        </div>
+
+        <!-- 搜尋框與分類標籤 -->
+        <div class="p-4 border-b border-slate-800/80 space-y-3 shrink-0 bg-slate-900/50">
+            <!-- 關鍵字搜尋 -->
+            <div class="relative">
+                <i class="ph-bold ph-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                <input type="text" id="newsSearchInput" placeholder="搜尋新聞標題、關鍵字 (如 TI、PQC、增資)..." class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-950/80 border border-slate-700/80 focus:border-cyan-500 focus:outline-none text-sm text-white placeholder-slate-500 transition-colors">
+            </div>
+
+            <!-- 四大智能分類 Filter Pills -->
+            <div class="flex flex-wrap gap-2" id="newsFilterPills">
+                <button data-cat="all" class="filter-pill px-3 py-1.5 rounded-full text-xs font-medium bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 cursor-pointer transition-all">全部新聞</button>
+                <button data-cat="tech" class="filter-pill px-3 py-1.5 rounded-full text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700 hover:border-slate-500 cursor-pointer transition-all">技術與量子安全</button>
+                <button data-cat="partnership" class="filter-pill px-3 py-1.5 rounded-full text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700 hover:border-slate-500 cursor-pointer transition-all">戰略合作與簽約</button>
+                <button data-cat="finance" class="filter-pill px-3 py-1.5 rounded-full text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700 hover:border-slate-500 cursor-pointer transition-all">融資與股價異動</button>
+                <button data-cat="milestone" class="filter-pill px-3 py-1.5 rounded-full text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700 hover:border-slate-500 cursor-pointer transition-all">公司里程碑與上市</button>
+            </div>
+        </div>
+
+        <!-- 新聞列表容器 (由 JS 動態渲染) -->
+        <div id="newsListContainer" class="flex-1 overflow-y-auto p-5 space-y-3"></div>
+    </aside>
+
+    <!-- 側邊滑出式小抽屜 2：財報與公司公告 -->
+    <aside id="earningsDrawer" class="drawer-panel fixed top-0 right-0 h-full w-full max-w-xl bg-[#0f172a]/95 backdrop-blur-xl border-l border-slate-700/80 z-50 flex flex-col shadow-2xl">
+        <!-- 抽屜標題列 -->
+        <div class="p-5 border-b border-slate-800 flex items-center justify-between gap-3 shrink-0">
+            <div>
+                <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                    <i class="ph-duotone ph-chart-bar text-cyan-400 text-xl"></i>
+                    財報與公司公告 (SEC 6-K)
+                </h3>
+                <p class="text-xs text-slate-400 mt-0.5">官方財務報告、營收指引與重大投資人公告</p>
+            </div>
+            <button onclick="closeAllDrawers()" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer" aria-label="關閉財報抽屜">
+                <i class="ph-bold ph-x text-lg"></i>
+            </button>
+        </div>
+
+        <!-- 財報內容區 -->
+        <div class="flex-1 overflow-y-auto p-5 space-y-5">
+            <!-- 2026 前三季 (9M 2026) -->
+            <div class="bg-slate-900/80 border border-cyan-500/30 rounded-2xl p-5 relative overflow-hidden">
+                <div class="absolute top-0 right-0 px-3 py-1 bg-cyan-500/20 text-cyan-300 text-[10px] font-mono rounded-bl-xl border-b border-l border-cyan-500/30">最新初步財報</div>
+                <h4 class="text-base font-bold text-white mb-1">2026 前三季 (9M 2026) 初步未經審計財報</h4>
+                <p class="text-xs text-slate-400 mb-4">發布期間：2026年 Q4 • SEC Form 6-K 摘要</p>
+                
+                <div class="grid grid-cols-2 gap-3 mb-4">
+                    <div class="bg-slate-950/70 rounded-xl p-3 border border-slate-800">
+                        <div class="text-[11px] text-slate-400 mb-1">累計營收</div>
+                        <div class="text-xl font-mono font-bold text-white">$1,630 萬</div>
+                        <div class="text-[10px] text-slate-500">去年同期 $990 萬</div>
+                    </div>
+                    <div class="bg-slate-950/70 rounded-xl p-3 border border-slate-800">
+                        <div class="text-[11px] text-slate-400 mb-1">年增率 (YoY)</div>
+                        <div class="text-xl font-mono font-bold text-emerald-400">+65%</div>
+                        <div class="text-[10px] text-emerald-500/80">強勁成長動能</div>
+                    </div>
+                </div>
+                <p class="text-xs text-slate-300 leading-relaxed">
+                    受惠於後量子安全晶片 (PQC) 需求攀升與企業客戶導入加速，前三季營收顯著超越去年同期水準，營運規模持續擴大。
+                </p>
+            </div>
+
+            <!-- 2026 上半年 (H1 2026) -->
+            <div class="bg-slate-900/80 border border-slate-700/80 rounded-2xl p-5">
+                <div class="flex items-center justify-between mb-1">
+                    <h4 class="text-base font-bold text-white">2026 上半年 (H1 2026) 財報</h4>
+                    <span class="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-400 text-[10px] font-mono border border-emerald-500/25">YoY +131%</span>
+                </div>
+                <p class="text-xs text-slate-400 mb-4">重申全年營收指引 • 現金部位充裕</p>
+                
+                <ul class="space-y-2.5 text-xs text-slate-300">
+                    <li class="flex items-start gap-2">
+                        <i class="ph-bold ph-check-circle text-cyan-400 mt-0.5 shrink-0"></i>
+                        <span>上半年營收大增 <strong class="text-emerald-400 font-mono">131%</strong> 達 <strong class="text-white font-mono">1,120 萬美元</strong>。</span>
+                    </li>
+                    <li class="flex items-start gap-2">
+                        <i class="ph-bold ph-check-circle text-cyan-400 mt-0.5 shrink-0"></i>
+                        <span>資產負債表穩健，現金部位充裕，足以支應研發與全球晶片產能布局。</span>
+                    </li>
+                    <li class="flex items-start gap-2">
+                        <i class="ph-bold ph-check-circle text-cyan-400 mt-0.5 shrink-0"></i>
+                        <span>管理層重申 2026 全年營收指引區間為 <strong class="text-cyan-300 font-mono">$2,700 萬至 $3,600 萬美元</strong>。</span>
+                    </li>
+                </ul>
+            </div>
+
+            <!-- 2025 全年 (FY 2025) -->
+            <div class="bg-slate-900/80 border border-slate-700/80 rounded-2xl p-5">
+                <div class="flex items-center justify-between mb-1">
+                    <h4 class="text-base font-bold text-white">2025 全年 (FY 2025) 經審計財報</h4>
+                    <span class="px-2 py-0.5 rounded-md bg-blue-500/15 text-blue-400 text-[10px] font-mono border border-blue-500/25">經審計</span>
+                </div>
+                <p class="text-xs text-slate-400 mb-4">年度營收與產品認證進度報告</p>
+                
+                <ul class="space-y-2.5 text-xs text-slate-300">
+                    <li class="flex items-start gap-2">
+                        <i class="ph-bold ph-check-circle text-blue-400 mt-0.5 shrink-0"></i>
+                        <span>2025 全年營收較前一年度成長 <strong class="text-emerald-400 font-mono">+66%</strong>。</span>
+                    </li>
+                    <li class="flex items-start gap-2">
+                        <i class="ph-bold ph-check-circle text-blue-400 mt-0.5 shrink-0"></i>
+                        <span>更新 <strong class="text-white">QS7001 後量子安全晶片</strong> 安全認證進度與商業化時程。</span>
+                    </li>
+                    <li class="flex items-start gap-2">
+                        <i class="ph-bold ph-check-circle text-blue-400 mt-0.5 shrink-0"></i>
+                        <span>擴大全球半導體與物聯網 (IoT) 戰略合作夥伴生態系。</span>
+                    </li>
+                </ul>
+            </div>
+
+            <!-- 近期 SEC 6-K 公告快捷摘要 -->
+            <div class="bg-slate-900/60 border border-slate-800 rounded-2xl p-4">
+                <h5 class="text-xs font-bold text-slate-300 uppercase tracking-wider mb-3 flex items-center gap-1.5">
+                    <i class="ph-bold ph-file-text text-cyan-400"></i>
+                    近期投資人會議與 SEC 公告 (6-K)
+                </h5>
+                <div class="space-y-2.5 text-xs">
+                    <div class="flex items-start justify-between gap-2 pb-2 border-b border-slate-800/80">
+                        <span class="text-slate-300">完成 1.5 億美元增資發行交割公告</span>
+                        <span class="font-mono text-slate-500 shrink-0">2026/12/21</span>
+                    </div>
+                    <div class="flex items-start justify-between gap-2 pb-2 border-b border-slate-800/80">
+                        <span class="text-slate-300">每股 $3.00 註冊直接發行定價公告</span>
+                        <span class="font-mono text-slate-500 shrink-0">2026/12/16</span>
+                    </div>
+                    <div class="flex items-start justify-between gap-2">
+                        <span class="text-slate-300">與德州儀器 (TI) 長期協議 6-K 備案</span>
+                        <span class="font-mono text-slate-500 shrink-0">2026/11</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- JavaScript 邏輯 -->
+    <script>
+        // ==========================================
+        // 1. 模擬即時跳動報價功能
+        // ==========================================
+        const BASE_PRICE = 2.95;
+        const BASE_AFTER_HOURS = 3.02;
+        let currentPrice = BASE_PRICE;
+        let simInterval = null;
+
+        const livePriceEl = document.getElementById('live-price');
+        const dailyChangeEl = document.getElementById('daily-change');
+        const statusDotEl = document.getElementById('status-dot');
+        const statusTextEl = document.getElementById('status-text');
+        const liveSimToggle = document.getElementById('liveSimToggle');
+
+        function updatePriceDisplay(newPrice, prevPrice) {
+            livePriceEl.textContent = `$${newPrice.toFixed(2)}`;
+            
+            // 移除舊動畫後重新觸發閃爍
+            livePriceEl.classList.remove('flash-up', 'flash-down');
+            void livePriceEl.offsetWidth;
+            if (newPrice > prevPrice) {
+                livePriceEl.classList.add('flash-up');
+            } else if (newPrice < prevPrice) {
+                livePriceEl.classList.add('flash-down');
+            }
+
+            // 計算相對於前一日收盤 ($3.26) 的漲跌
+            const prevClose = 3.26;
+            const diff = newPrice - prevClose;
+            const pct = (diff / prevClose) * 100;
+            const isUp = diff >= 0;
+
+            dailyChangeEl.className = `inline-flex items-center gap-1 font-mono text-sm font-semibold px-2.5 py-1 rounded-lg border ${
+                isUp 
+                    ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/25' 
+                    : 'bg-rose-500/15 text-rose-400 border-rose-500/25'
+            }`;
+            dailyChangeEl.innerHTML = `<i class="ph-bold ${isUp ? 'ph-trend-up' : 'ph-trend-down'}"></i> ${isUp ? '+' : ''}$${diff.toFixed(2)} (${isUp ? '+' : ''}${pct.toFixed(2)}%)`;
+        }
+
+        liveSimToggle.addEventListener('change', (e) => {
+            if (e.target.checked) {
+                statusDotEl.className = 'w-1.5 h-1.5 rounded-full bg-cyan-400 animate-ping';
+                statusTextEl.textContent = '模擬跳動中';
+                simInterval = setInterval(() => {
+                    const prev = currentPrice;
+                    const delta = (Math.random() - 0.48) * 0.06;
+                    currentPrice = Math.max(0.88, Number((currentPrice + delta).toFixed(2)));
+                    updatePriceDisplay(currentPrice, prev);
+                }, 1800);
+            } else {
+                clearInterval(simInterval);
+                currentPrice = BASE_PRICE;
+                updatePriceDisplay(BASE_PRICE, BASE_PRICE);
+                statusDotEl.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse';
+                statusTextEl.textContent = '基準資料就緒';
+            }
+        });
+
+        // ==========================================
+        // 2. Chart.js 互動式股價走勢圖
+        // ==========================================
+        const chartDatasets = {
+            '1W': {
+                labels: ['12/15', '12/16', '12/17', '12/18', '12/19', '12/21'],
+                data: [3.42, 3.18, 3.05, 3.22, 3.26, 2.95],
+                summary: '1週走勢 • 區間漲跌：-13.7%'
+            },
+            '1M': {
+                labels: ['11/21', '11/25', '11/30', '12/04', '12/08', '12/12', '12/16', '12/19', '12/21'],
+                data: [2.62, 2.75, 2.90, 3.15, 3.40, 3.55, 3.18, 3.26, 2.95],
+                summary: '1個月走勢 • 區間漲跌：+12.6%'
+            },
+            '6M': {
+                labels: ['6月', '7月', '8月', '9月', '10月', '11月', '12月'],
+                data: [1.85, 2.10, 2.45, 2.20, 2.78, 3.30, 2.95],
+                summary: '6個月走勢 • 區間漲跌：+59.5%'
+            },
+            '1Y': {
+                labels: ['12/25', '2/26', '4/26', '6/26', '8/26', '10/26', '12/26'],
+                data: [0.95, 1.40, 1.75, 1.85, 2.45, 2.78, 2.95],
+                summary: '1年走勢 • 區間漲跌：+210.5%'
+            },
+            '3Y': {
+                labels: ['2024 Q1', '2024 Q3', '2025 Q1', '2025 Q3', '2026 Q1', '2026 Q3', '2026 Q4'],
+                data: [1.20, 0.88, 1.15, 1.60, 2.05, 2.65, 2.95],
+                summary: '3年走勢 • 區間漲跌：+145.8%'
+            }
+        };
+
+        const ctx = document.getElementById('priceChart').getContext('2d');
+        let priceChart = null;
+
+        function renderChart(rangeKey) {
+            const ds = chartDatasets[rangeKey];
+            const firstVal = ds.data[0];
+            const lastVal = ds.data[ds.data.length - 1];
+            const isPositive = lastVal >= firstVal;
+
+            const lineColor = isPositive ? '#10b981' : '#f43f5e';
+            const gradient = ctx.createLinearGradient(0, 0, 0, 320);
+            gradient.addColorStop(0, isPositive ? 'rgba(16, 185, 129, 0.28)' : 'rgba(244, 63, 94, 0.28)');
+            gradient.addColorStop(1, 'rgba(15, 23, 42, 0.0)');
+
+            document.getElementById('chart-period-summary').textContent = ds.summary;
+
+            if (priceChart) {
+                priceChart.destroy();
+            }
+
+            priceChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: ds.labels,
+                    datasets: [{
+                        label: 'LAES 股價 (USD)',
+                        data: ds.data,
+                        borderColor: lineColor,
+                        backgroundColor: gradient,
+                        borderWidth: 2.5,
+                        pointRadius: 3,
+                        pointHoverRadius: 6,
+                        pointBackgroundColor: lineColor,
+                        pointBorderColor: '#0b1120',
+                        pointBorderWidth: 2,
+                        fill: true,
+                        tension: 0.35
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: {
+                        mode: 'index',
+                        intersect: false,
+                    },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: 'rgba(15, 23, 42, 0.95)',
+                            titleColor: '#94a3b8',
+                            bodyColor: '#f8fafc',
+                            borderColor: 'rgba(56, 189, 248, 0.3)',
+                            borderWidth: 1,
+                            padding: 12,
+                            titleFont: { family: 'JetBrains Mono', size: 11 },
+                            bodyFont: { family: 'JetBrains Mono', size: 13, weight: 'bold' },
+                            callbacks: {
+                                label: function(context) {
+                                    const val = context.parsed.y;
+                                    const pct = (((val - firstVal) / firstVal) * 100).toFixed(2);
+                                    const sign = pct >= 0 ? '+' : '';
+                                    return ` $${val.toFixed(2)} USD (${sign}${pct}%)`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            grid: { color: 'rgba(148, 163, 184, 0.08)' },
+                            ticks: { color: '#94a3b8', font: { family: 'JetBrains Mono', size: 11 } }
+                        },
+                        y: {
+                            grid: { color: 'rgba(148, 163, 184, 0.08)' },
+                            ticks: {
+                                color: '#94a3b8',
+                                font: { family: 'JetBrains Mono', size: 11 },
+                                callback: (v) => '$' + v.toFixed(2)
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // 綁定時間範圍按鈕點擊
+        document.querySelectorAll('.range-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.range-btn').forEach(b => {
+                    b.className = 'range-btn px-3 py-1.5 rounded-lg text-xs font-medium transition-all text-slate-400 hover:text-white cursor-pointer';
+                });
+                btn.className = 'range-btn px-3 py-1.5 rounded-lg text-xs font-medium transition-all bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 cursor-pointer';
+                renderChart(btn.dataset.range);
+            });
+        });
+
+        // 預設渲染 1 個月走勢
+        renderChart('1M');
+
+        // ==========================================
+        // 3. 抽屜開關控制
+        // ==========================================
+        function openDrawer(drawerId) {
+            closeAllDrawers();
+            document.getElementById('drawerBackdrop').classList.add('open');
+            document.getElementById(drawerId).classList.add('open');
+            document.body.style.overflow = 'hidden';
+        }
+
+        function closeAllDrawers() {
+            document.getElementById('drawerBackdrop').classList.remove('open');
+            document.querySelectorAll('.drawer-panel').forEach(el => el.classList.remove('open'));
+            document.body.style.overflow = '';
+        }
+
+        // ESC 鍵關閉抽屜
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') closeAllDrawers();
+        });
+
+        // ==========================================
+        // 4. 近五年新聞庫資料與篩選邏輯
+        // ==========================================
+        const categoryMeta = {
+            tech: { label: '技術與量子安全', color: 'bg-purple-500/15 text-purple-300 border-purple-500/30' },
+            partnership: { label: '戰略合作與簽約', color: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' },
+            finance: { label: '融資與股價異動', color: 'bg-rose-500/15 text-rose-300 border-rose-500/30' },
+            milestone: { label: '公司里程碑與上市', color: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30' }
+        };
+
+        const newsDatabase = [
+            {
+                year: '2026', date: '2026/12/21', cat: 'finance',
+                title: 'SEALSQ 完成 1.5 億美元增資發行',
+                summary: '完成新股交割程序，充實營運資金以加速後量子晶片量產，盤後股價反彈 2.35% 至 $3.02。',
+                detail: '此次募集資金將主要用於擴大 QS7001 系列晶片產能、全球個人化中心建置，以及潛在的量子安全技術併購。'
+            },
+            {
+                year: '2026', date: '2026/12/16', cat: 'finance',
+                title: '宣布每股 $3.00 進行 1.5 億美元股票發行',
+                summary: '發行定價低於當時市價，引發短線獲利了結與稀釋疑慮，股價出現波動。',
+                detail: '多家機構投資人參與本次註冊直接發行，顯示市場對 SEALSQ 長期量子安全賽道的關注。'
+            },
+            {
+                year: '2026', date: '2026/11', cat: 'partnership',
+                title: '與德州儀器 (TI) 簽署長期採購、授權與開發協議',
+                summary: '深化半導體安全架構合作，共同推動工業與車用物聯網的後量子加密標準。',
+                detail: '透過與德州儀器的長期綁定，SEALSQ 可望加速滲透全球一線硬體製造商供應鏈。'
+            },
+            {
+                year: '2026', date: '2026/10/28', cat: 'tech',
+                title: '紐約 Q+AI 3.0 活動強調「量子主權與韌性」',
+                summary: '向華爾街與科技領袖展示後量子密碼 (PQC) 與 AI 結合的關鍵基礎設施防禦方案。',
+                detail: '執行長在演講中指出，各國政府必須在「先竊取、後解密」威脅爆發前完成硬體層級的量子升級。'
+            },
+            {
+                year: '2025', date: '2025/11', cat: 'tech',
+                title: 'QS7001 後量子安全晶片進入關鍵認證階段',
+                summary: '推出支援 NIST 標準算法的次世代安全微控制器，鎖定高安全性物聯網市場。',
+                detail: '該晶片設計旨在抵禦未來量子電腦的攻擊，已獲得多家國防與電信設備商的測試導入。'
+            },
+            {
+                year: '2025', date: '2025/06', cat: 'partnership',
+                title: '擴大歐洲與北美衛星及低軌網路安全聯盟',
+                summary: '提供航太等級的加密晶片與數位憑證服務，強化太空通訊防禦。',
+                detail: '與多家新創衛星營運商簽訂概念驗證 (PoC) 合約，拓展非地面網路應用場景。'
+            },
+            {
+                year: '2024', date: '2024/12', cat: 'finance',
+                title: '後量子概念股熱潮帶動交易量與股價大漲',
+                summary: '隨著量子運算突破消息頻傳，SEALSQ 成為美股中小型量子安全概念焦點。',
+                detail: '市場資金湧入後量子安全與加密領域，公司順勢強化現金部位並吸引多位華爾街分析師覆蓋。'
+            },
+            {
+                year: '2024', date: '2024/05', cat: 'tech',
+                title: '發表抗量子 TPM (信賴平台模組) 開發藍圖',
+                summary: '針對筆電、伺服器與智慧電表推出硬體級量子安全防護模組。',
+                detail: '協助企業客戶無痛過渡至後量子時代，符合歐盟與美國聯邦政府最新資安法規。'
+            },
+            {
+                year: '2023', date: '2023/05', cat: 'milestone',
+                title: '從 WISeKey 分拆並於納斯達克掛牌上市 (LAES)',
+                summary: '正式成為獨立上市的半導體與後量子安全公司，專注晶片研發與數位信任。',
+                detail: '分拆後擁有獨立的資本市場融資管道，得以更靈活地投資半導體個人化中心與 PQC 研發。'
+            },
+            {
+                year: '2023', date: '2023/09', cat: 'partnership',
+                title: '與多家醫療與智慧電網廠商建立安全晶片供應',
+                summary: '確保聯網醫療設備與能源基礎設施符合法規加密標準。',
+                detail: '累計出貨安全晶片數持續攀升，奠定穩定的硬體與憑證訂閱雙重商業模式。'
+            },
+            {
+                year: '2022', date: '2022/10', cat: 'milestone',
+                title: '母公司 WISeKey 宣布分拆半導體部門計畫',
+                summary: '為因應全球對安全半導體與後量子技術的獨立需求，啟動上市前重組。',
+                detail: '確立 SEALSQ 的品牌定位，將 VaultIC 安全晶片家族與 PKI 服務整合為一體化解決方案。'
+            },
+            {
+                year: '2022', date: '2022/04', cat: 'tech',
+                title: '啟動後量子密碼 (PQC) 硬體整合早期研發',
+                summary: '提前部署 NIST 後量子標準算法至既有安全微控制器架構中。',
+                detail: '為後續 QS7001 晶片的誕生打下關鍵技術基礎，搶佔早期市場先機。'
+            }
+        ];
+
+        let activeCategory = 'all';
+        const newsListContainer = document.getElementById('newsListContainer');
+        const newsSearchInput = document.getElementById('newsSearchInput');
+
+        function renderNewsList() {
+            const keyword = newsSearchInput.value.trim().toLowerCase();
+            const filtered = newsDatabase.filter(item => {
+                const matchCat = activeCategory === 'all' || item.cat === activeCategory;
+                const matchKey = !keyword || 
+                    item.title.toLowerCase().includes(keyword) || 
+                    item.summary.toLowerCase().includes(keyword) ||
+                    item.detail.toLowerCase().includes(keyword);
+                return matchCat && matchKey;
+            });
+
+            if (filtered.length === 0) {
+                newsListContainer.innerHTML = `
+                    <div class="text-center py-12 text-slate-500">
+                        <i class="ph-duotone ph-magnifying-glass text-4xl mb-2 block mx-auto opacity-50"></i>
+                        <p class="text-sm">找不到符合條件的新聞，請嘗試其他關鍵字或分類。</p>
+                    </div>
+                `;
+                return;
+            }
+
+            newsListContainer.innerHTML = filtered.map((item, idx) => {
+                const meta = categoryMeta[item.cat];
+                return `
+                    <article class="bg-slate-900/75 hover:bg-slate-800/80 border border-slate-800 hover:border-cyan-500/40 rounded-xl p-4 transition-all cursor-pointer" onclick="toggleNewsDetail(${idx})">
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                            <div class="flex items-center gap-2">
+                                <span class="font-mono text-[11px] font-bold text-slate-300 bg-slate-950 px-2 py-0.5 rounded border border-slate-700">${item.year}</span>
+                                <span class="text-[11px] px-2 py-0.5 rounded-full border ${meta.color}">${meta.label}</span>
+                            </div>
+                            <span class="font-mono text-[11px] text-slate-500">${item.date}</span>
+                        </div>
+                        <h4 class="text-sm font-bold text-white mb-1.5 leading-snug">${item.title}</h4>
+                        <p class="text-xs text-slate-400 leading-relaxed">${item.summary}</p>
+                        <div id="news-detail-${idx}" class="hidden mt-3 pt-3 border-t border-slate-800/90 text-xs text-cyan-200/90 leading-relaxed bg-slate-950/50 p-3 rounded-lg">
+                            <span class="font-semibold text-cyan-400">脈絡補充：</span>${item.detail}
+                        </div>
+                        <div class="mt-2 flex items-center justify-end text-[11px] text-cyan-400/80 gap-1">
+                            <span>點擊展開/收合脈絡</span>
+                            <i class="ph-bold ph-caret-down"></i>
+                        </div>
+                    </article>
+                `;
+            }).join('');
+        }
+
+        function toggleNewsDetail(idx) {
+            const el = document.getElementById(`news-detail-${idx}`);
+            if (el) el.classList.toggle('hidden');
+        }
+
+        // 綁定分類標籤點擊
+        document.querySelectorAll('.filter-pill').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.filter-pill').forEach(b => {
+                    b.className = 'filter-pill px-3 py-1.5 rounded-full text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700 hover:border-slate-500 cursor-pointer transition-all';
+                });
+                btn.className = 'filter-pill px-3 py-1.5 rounded-full text-xs font-medium bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 cursor-pointer transition-all';
+                activeCategory = btn.dataset.cat;
+                renderNewsList();
+            });
+        });
+
+        newsSearchInput.addEventListener('input', renderNewsList);
+
+        // 初始渲染新聞庫
+        renderNewsList();
+    </script>
+</body>
+</html>
